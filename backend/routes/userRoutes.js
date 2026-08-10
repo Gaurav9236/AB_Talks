@@ -1,0 +1,14 @@
+import { Router } from "express";
+import { updateProfile, community, publicProfile, rateUserHandler, myPerformance, updateReminder, setActiveTrack, uploadAvatar, myStreak } from "../controllers/userController.js";
+import { protect } from "../middleware/authMiddleware.js";
+const router=Router();
+router.put("/profile", protect, updateProfile);
+router.put("/avatar", protect, uploadAvatar);
+router.put("/active-track", protect, setActiveTrack);
+router.get("/community", protect, community);
+router.get("/performance", protect, myPerformance);
+router.get("/streak", protect, myStreak);
+router.put("/reminder", protect, updateReminder);
+router.post("/rate/:handle", protect, rateUserHandler);
+router.get("/:handle", protect, publicProfile);
+export default router;
