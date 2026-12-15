@@ -1,10 +1,15 @@
 // controllers/authController.js — multi-domain support — FREE MODE with Day 1 start
+import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
 import User from "../models/User.js";
 import { generateToken } from "../utils/generateToken.js";
 import { mockSubmissions, MOCK_USER } from "../middleware/authMiddleware.js";
 
+// In-memory fallback user store when MongoDB is not connected
+export const inMemoryUsers = new Map();
+
 const TRACKS = ["webdev","dsa","ai","mobile"];
-const emailOk = (e) => /^[^\\s@]+@[^\\s@]+\.[^\\s@]+$/.test(e);
+const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 function slugifyHandle(name, email) {
   const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "") || email.split("@")[0].toLowerCase();
   return base.slice(0, 24);
@@ -40,13 +45,61 @@ export async function register(req, res) {
   const primary = selected[0];
   const activeTrackId = primary;
 
-  if (await User.findOne({ email }))
-    return res.status(409).json({ error: "An account with this email already exists." });
+  let user = null;
+  const isDbConnected = mongoose.connection.readyState === 1;
 
-  let handle = slugifyHandle(name, email);
-  if (await User.findOne({ handle })) handle = `${handle}.${Math.floor(Math.random() * 900 + 100)}`;
+  if (isDbConnected) {
+    try {
+      if (await User.findOne({ email }))
+        return res.status(409).json({ error: "An account with this email already exists." });
 
-  const user = await User.create({ name, email, password, handle, trackId: primary, trackIds: selected, activeTrackId, college });
+      let handle = slugifyHandle(name, email);
+      if (await User.findOne({ handle })) handle = `${handle}.${Math.floor(Math.random() * 900 + 100)}`;
+
+      user = await User.create({ name, email, password, handle, trackId: primary, trackIds: selected, activeTrackId, college });
+    } catch (err) {
+      console.warn("MongoDB register error, using in-memory store:", err.message);
+    }
+  }
+
+  if (!user) {
+    for (const u of inMemoryUsers.values()) {
+      if (u.email === email) return res.status(409).json({ error: "An account with this email already exists." });
+    }
+    let handle = slugifyHandle(name, email);
+    for (const u of inMemoryUsers.values()) {
+      if (u.handle === handle) handle = `${handle}.${Math.floor(Math.random() * 900 + 100)}`;
+    }
+    const id = `user_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const hashedPassword = await bcrypt.hash(password, 10);
+    user = {
+      _id: id,
+      id,
+      name,
+      email,
+      password: hashedPassword,
+      handle,
+      college,
+      bio: "",
+      trackId: primary,
+      trackIds: selected,
+      activeTrackId,
+      githubUrl: "",
+      linkedinUrl: "",
+      avatarUrl: "",
+      startedAt: new Date(),
+      ratingAvg: 5.0,
+      ratingCount: 1,
+      reminderEnabled: false,
+      reminderTime: "21:00",
+      isInMemory: true,
+      matchPassword: async function(entered) {
+        return bcrypt.compare(entered, this.password);
+      }
+    };
+    inMemoryUsers.set(id, user);
+  }
+
   generateToken(res, user._id);
   res.status(201).json({ ok: true, id: user._id, handle: user.handle });
 }
@@ -54,33 +107,61 @@ export async function register(req, res) {
 // POST /api/auth/login
 export async function login(req, res) {
   const { email = "", password = "" } = req.body;
-  const user = await User.findOne({ email: email.trim().toLowerCase() });
+  const cleanEmail = email.trim().toLowerCase();
+
+  let user = null;
+  const isDbConnected = mongoose.connection.readyState === 1;
+
+  if (isDbConnected) {
+    try {
+      user = await User.findOne({ email: cleanEmail });
+    } catch (err) {
+      console.warn("MongoDB login error, checking in-memory store:", err.message);
+    }
+  }
+
+  if (!user) {
+    for (const u of inMemoryUsers.values()) {
+      if (u.email === cleanEmail) {
+        user = u;
+        break;
+      }
+    }
+  }
+
   if (!user || !(await user.matchPassword(password)))
     return res.status(401).json({ error: "Incorrect email or password." });
+
   generateToken(res, user._id);
   res.json({ ok: true, handle: user.handle });
 }
 
 // POST /api/auth/logout
 export async function logout(req, res) {
-  res.clearCookie("token");
+  const isProd = process.env.NODE_ENV === "production";
+  res.clearCookie("token", {
+    httpOnly: true,
+    sameSite: isProd ? "none" : "lax",
+    secure: isProd,
+  });
   res.json({ ok: true });
 }
 
-// GET /api/auth/me — FREE MODE: mock returns Day 1 start with real streak from mockSubmissions
+// GET /api/auth/me — returns current user (works with DB, in-memory, or Free Mode mock)
 export async function me(req, res) {
   const user = req.user;
+  const TRACK_META = {
+    webdev: { id:"webdev", name:"Web Development", emoji:"🌐", color:"#f59e0b" },
+    dsa: { id:"dsa", name:"DSA & Problem Solving", emoji:"🧩", color:"#d946ef" },
+    ai: { id:"ai", name:"AI & Machine Learning", emoji:"🤖", color:"#84cc16" },
+    mobile: { id:"mobile", name:"Mobile Development", emoji:"📱", color:"#0ea5e9" },
+  };
+
   if (user?.isMock) {
     const subDays = new Set(mockSubmissions.map(s=>s.day));
     const currentDay = currentDayFor(MOCK_USER.startedAt); // 1
     const {longest, current} = computeStreaks(subDays, currentDay);
     const completed = mockSubmissions.length;
-    const TRACK_META = {
-      webdev: { id:"webdev", name:"Web Development", emoji:"🌐", color:"#f59e0b" },
-      dsa: { id:"dsa", name:"DSA & Problem Solving", emoji:"🧩", color:"#d946ef" },
-      ai: { id:"ai", name:"AI & Machine Learning", emoji:"🤖", color:"#84cc16" },
-      mobile: { id:"mobile", name:"Mobile Development", emoji:"📱", color:"#0ea5e9" },
-    };
     const track = TRACK_META[MOCK_USER.activeTrackId] || TRACK_META.webdev;
     return res.json({
       user: {
@@ -99,14 +180,47 @@ export async function me(req, res) {
       }
     });
   }
-  // real user
+
+  // in-memory user
+  if (user?.isInMemory) {
+    const userSubs = mockSubmissions.filter(s => String(s.userId) === String(user._id));
+    const subDays = new Set(userSubs.map(s => s.day));
+    const currentDay = currentDayFor(user.startedAt);
+    const {longest, current} = computeStreaks(subDays, currentDay);
+    const track = TRACK_META[user.activeTrackId || user.trackId] || TRACK_META.webdev;
+    return res.json({
+      user: {
+        id: user._id, name: user.name, handle: user.handle, email: user.email,
+        college: user.college, bio: user.bio,
+        trackId: user.trackId, trackIds: user.trackIds, activeTrackId: user.activeTrackId,
+        track, tracks: (user.trackIds || [user.trackId]).map(id=>TRACK_META[id]).filter(Boolean),
+        githubUrl: user.githubUrl || "", linkedinUrl: user.linkedinUrl || "",
+        avatarUrl: user.avatarUrl || "",
+        startedAt: user.startedAt,
+        currentDay, completed: userSubs.length, currentStreak: current, longestStreak: longest,
+        percent: Math.round(userSubs.length / 60 * 100),
+        ratingAvg: user.ratingAvg || 5.0, ratingCount: user.ratingCount || 1,
+        reminderEnabled: user.reminderEnabled || false, reminderTime: user.reminderTime || "21:00",
+        missedDays: [], missedCount: 0
+      }
+    });
+  }
+
+  // real DB user
   if (!user.trackIds || !user.trackIds.length) {
     user.trackIds = [user.trackId || "webdev"];
     user.activeTrackId = user.activeTrackId || user.trackId || "webdev";
-    await user.save();
+    if (typeof user.save === "function") {
+      try { await user.save(); } catch {}
+    }
   }
-  const Submission = (await import("../models/Submission.js")).default;
-  const subs = await Submission.find({ user: user._id });
+
+  let subs = [];
+  try {
+    const Submission = (await import("../models/Submission.js")).default;
+    subs = await Submission.find({ user: user._id });
+  } catch {}
+
   const subDays = new Set(subs.map(s => s.day));
   const currentDay = currentDayFor(user.startedAt);
   let longest = 0, run = 0;
@@ -114,13 +228,8 @@ export async function me(req, res) {
   let current = 0;
   const start = subDays.has(currentDay) ? currentDay : currentDay - 1;
   for (let d = start; d >= 1; d--) { if (subDays.has(d)) current++; else break; }
-  const TRACK_META = {
-    webdev: { id:"webdev", name:"Web Development", emoji:"🌐", color:"#f59e0b" },
-    dsa: { id:"dsa", name:"DSA & Problem Solving", emoji:"🧩", color:"#d946ef" },
-    ai: { id:"ai", name:"AI & Machine Learning", emoji:"🤖", color:"#84cc16" },
-    mobile: { id:"mobile", name:"Mobile Development", emoji:"📱", color:"#0ea5e9" },
-  };
   const track = TRACK_META[user.activeTrackId] || TRACK_META[user.trackId] || TRACK_META.webdev;
+
   res.json({
     user: {
       id: user._id, name: user.name, handle: user.handle, email: user.email,

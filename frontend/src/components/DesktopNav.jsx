@@ -1,4 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
+import { useAuth } from "../hooks/useAuth";
 
 const items = [
   { to: "/dashboard", label: "Dashboard", icon: "🏠", match: (p) => p === "/dashboard" },
@@ -11,8 +12,8 @@ const items = [
 
 export default function DesktopNav() {
   const { pathname } = useLocation();
-  // FREE MODE: no auth gating
-  const todayDay = 12;
+  const { user } = useAuth();
+  const todayDay = user?.currentDay || 1;
   return (
     <header className="desktop-nav" style={{ position: "sticky", top: 0, zIndex: 30, background: "rgba(11,11,15,0.92)", backdropFilter: "blur(16px)", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
       <div className="desktop-nav-inner">
@@ -24,7 +25,7 @@ export default function DesktopNav() {
         <nav className="desktop-nav-links" style={{ display: "flex", alignItems: "center", gap: 4 }}>
           {items.map((it) => {
             const active = it.match(pathname);
-            const to = it.to === "/day/12" ? `/day/12` : it.to;
+            const to = it.to === "/day/12" ? `/day/${todayDay}` : it.to;
             return (
               <Link key={it.to} to={to} className={`desktop-nav-link ${active ? "active" : ""}`}>
                 <span>{it.icon}</span> {it.label}

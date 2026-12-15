@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import User from "../models/User.js";
 import Submission from "../models/Submission.js";
 import Rating from "../models/Rating.js";
@@ -38,7 +39,6 @@ async function buildProfile(user){
     const currentDay=currentDayFor(MOCK_USER.startedAt); // Day 1
     const {longest, current}=computeStreaks(subDays, currentDay);
     const missedDays = getMissedDays(subDays, currentDay);
-    // For isMock, track info from MOCK_USER but allow switching via in-memory
     return {
       id: MOCK_USER._id, name:MOCK_USER.name, handle:MOCK_USER.handle, college:MOCK_USER.college, bio:MOCK_USER.bio,
       track: trackOf(MOCK_USER.activeTrackId), trackId: MOCK_USER.trackId, trackIds: MOCK_USER.trackIds, activeTrackId: MOCK_USER.activeTrackId,
@@ -51,9 +51,18 @@ async function buildProfile(user){
       missedDays, missedCount: missedDays.length, totalMissed: missedDays.length
     };
   }
-  const subs=await Submission.find({user:user._id});
+
+  let subs = [];
+  if (mongoose.connection.readyState === 1 && !user.isInMemory) {
+    try {
+      subs = await Submission.find({user:user._id});
+    } catch {}
+  } else {
+    subs = mockSubmissions.filter(s => String(s.userId) === String(user._id));
+  }
+
   const subDays=new Set(subs.map(s=>s.day));
-  const currentDay=currentDayFor(user.startedAt);
+  const currentDay=currentDayFor(user.startedAt || Date.now());
   const {longest, current}=computeStreaks(subDays, currentDay);
   const missedDays = getMissedDays(subDays, currentDay);
   if (!user.trackIds || !user.trackIds.length) {
@@ -65,9 +74,9 @@ async function buildProfile(user){
     track: trackOf(user.activeTrackId || user.trackId), trackId: user.trackId, trackIds: user.trackIds, activeTrackId: user.activeTrackId,
     tracks: user.trackIds.map(id=>trackOf(id)),
     githubUrl:user.githubUrl, linkedinUrl:user.linkedinUrl, avatarUrl: user.avatarUrl || "",
-    startedAt:user.startedAt, currentDay, completed: subs.length, currentStreak: current, longestStreak: longest,
+    startedAt:user.startedAt || new Date(), currentDay, completed: subs.length, currentStreak: current, longestStreak: longest,
     percent: Math.round(subs.length/60*100), emptyProfile: !user.college && !user.bio,
-    ratingAvg:user.ratingAvg||0, ratingCount:user.ratingCount||0,
+    ratingAvg:user.ratingAvg||5.0, ratingCount:user.ratingCount||1,
     reminderEnabled:user.reminderEnabled||false, reminderTime:user.reminderTime||"21:00",
     missedDays, missedCount: missedDays.length, totalMissed: missedDays.length
   };
@@ -79,12 +88,20 @@ async function getPerformance(userId, isMock){
     for(let d=1; d<=60; d++){ if(set.has(d)) cum++; pts.push({day:d, cumulative:cum, completed:set.has(d), missed: d < currentDayFor(MOCK_USER.startedAt) && !set.has(d)});}
     return pts;
   }
-  const user=await User.findById(userId);
-  if(!user) return [];
-  const subs=await Submission.find({user:userId});
+  let subs = [];
+  let userStart = Date.now();
+  if (mongoose.connection.readyState === 1) {
+    try {
+      const user = await User.findById(userId);
+      if (user) userStart = user.startedAt;
+      subs = await Submission.find({user:userId});
+    } catch {}
+  } else {
+    subs = mockSubmissions.filter(s => String(s.userId) === String(userId));
+  }
   const set=new Set(subs.map(s=>s.day));
   const pts=[]; let cum=0;
-  for(let d=1; d<=60; d++){ if(set.has(d)) cum++; pts.push({day:d, cumulative:cum, completed:set.has(d), missed: d < currentDayFor(user.startedAt) && !set.has(d)});}
+  for(let d=1; d<=60; d++){ if(set.has(d)) cum++; pts.push({day:d, cumulative:cum, completed:set.has(d), missed: d < currentDayFor(userStart) && !set.has(d)});}
   return pts;
 }
 

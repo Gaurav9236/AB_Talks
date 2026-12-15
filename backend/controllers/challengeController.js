@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { getTasksForTrack } from "../utils/trackTasks.js";
 import DsaProgress from "../models/DsaProgress.js";
 import Submission from "../models/Submission.js";
@@ -76,19 +77,37 @@ export async function listChallenge(req, res) {
   let doneSet = new Set();
   let codeMap = new Map();
   let start = 1;
-  let isGuest = !req.user;
-  if (!isGuest) {
-    const progress = await DsaProgress.find({ user: req.user._id, trackId: activeTrack });
-    const subs = await Submission.find({ user: req.user._id });
-    const subSet = new Set(subs.map(s=>s.day));
-    if (isDSA) {
-      doneSet = new Set(progress.filter(p=>p.completed).map(p=>p.questionDay));
-      for (const d of subSet) doneSet.add(d);
+  let isGuest = !req.user || req.user.isMock;
+  if (!isGuest && req.user) {
+    const isDbConnected = mongoose.connection.readyState === 1;
+    if (isDbConnected && !req.user.isInMemory) {
+      try {
+        const progress = await DsaProgress.find({ user: req.user._id, trackId: activeTrack });
+        const subs = await Submission.find({ user: req.user._id });
+        const subSet = new Set(subs.map(s=>s.day));
+        if (isDSA) {
+          doneSet = new Set(progress.filter(p=>p.completed).map(p=>p.questionDay));
+          for (const d of subSet) doneSet.add(d);
+        } else {
+          doneSet = subSet;
+        }
+        codeMap = new Map(progress.map(p=>[p.questionDay, {code:p.code,language:p.language}]));
+      } catch (err) {
+        console.warn("DB query failed in listChallenge, falling back:", err.message);
+      }
     } else {
-      doneSet = subSet;
+      const userSubs = mockSubmissions.filter(s => String(s.userId) === String(req.user._id));
+      const subSet = new Set(userSubs.map(s => s.day));
+      const userDsa = mockDsaProgress.filter(p => String(p.userId) === String(req.user._id) && p.trackId === activeTrack);
+      if (isDSA) {
+        doneSet = new Set(userDsa.filter(p => p.completed).map(p => p.questionDay));
+        for (const d of subSet) doneSet.add(d);
+      } else {
+        doneSet = subSet;
+      }
+      codeMap = new Map(userDsa.map(p => [p.questionDay, { code: p.code, language: p.language }]));
     }
-    codeMap = new Map(progress.map(p=>[p.questionDay, {code:p.code,language:p.language}]));
-    start = currentDayFor(req.user.startedAt);
+    start = currentDayFor(req.user.startedAt || Date.now());
   }
 
   const list = tasks.slice(0,60).map((task, idx)=>{
@@ -135,31 +154,55 @@ export async function getChallengeDay(req, res) {
     done = mockSubmissions.some(s=>s.day===day) || mockDsaProgress.some(p=>p.questionDay===day && p.trackId===track && p.completed);
     saved = mockDsaProgress.find(p=>p.questionDay===day && p.trackId===track);
   } else if (req.user) {
-    const prog = await DsaProgress.find({ user: req.user._id, trackId: track, questionDay: day });
-    const sub = await Submission.findOne({ user: req.user._id, day });
-    done = prog.some(p=>p.completed) || !!sub;
-    saved = prog[0];
+    const isDbConnected = mongoose.connection.readyState === 1;
+    if (isDbConnected && !req.user.isInMemory) {
+      try {
+        const prog = await DsaProgress.find({ user: req.user._id, trackId: track, questionDay: day });
+        const sub = await Submission.findOne({ user: req.user._id, day });
+        done = prog.some(p=>p.completed) || !!sub;
+        saved = prog[0];
+      } catch {}
+    } else {
+      done = mockSubmissions.some(s=>s.day===day && String(s.userId)===String(req.user._id)) ||
+             mockDsaProgress.some(p=>p.questionDay===day && p.trackId===track && p.completed && String(p.userId)===String(req.user._id));
+      saved = mockDsaProgress.find(p=>p.questionDay===day && p.trackId===track && String(p.userId)===String(req.user._id));
+    }
   }
   res.json({ ...enriched, completed: done, savedCode: saved?.code || "", savedLanguage: saved?.language || "javascript", trackId: track });
 }
 
 export async function submitChallenge(req,res){
   const isMock = req.user?.isMock;
-  if (isMock) {
-    const day = Number(req.params.day);
-    const track = (req.query.track || req.user.activeTrackId || "webdev").toLowerCase();
-    if(!mockSubmissions.find(s=>s.day===day)){
+  const day = Number(req.params.day);
+  const track = (req.query.track || req.user?.activeTrackId || "webdev").toLowerCase();
+
+  if (isMock || !req.user) {
+    if(!mockSubmissions.find(s=>s.day===day && String(s.userId) === String(MOCK_USER._id))){
       mockSubmissions.push({ userId: MOCK_USER._id, day, githubUrl: `challenge://${track}/day-${day}`, linkedinUrl: `challenge://${track}/day-${day}` });
     }
-    return res.json({ ok:true, message:"Challenge submitted — streak updated 🔥 (mock)" });
+    return res.json({ ok:true, message:"Challenge submitted — streak updated 🔥" });
   }
-  if (!req.user) return res.status(401).json({ error: "Login required to submit. Please login first." });
-  const day = Number(req.params.day);
-  const track = (req.query.track || req.user.activeTrackId || "webdev").toLowerCase();
-  await Submission.findOneAndUpdate(
-    { user: req.user._id, day },
-    { githubUrl: `challenge://${track}/day-${day}`, linkedinUrl: `challenge://${track}/day-${day}` },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
-  );
+
+  const isDbConnected = mongoose.connection.readyState === 1;
+  if (isDbConnected && !req.user.isInMemory) {
+    try {
+      await Submission.findOneAndUpdate(
+        { user: req.user._id, day },
+        { githubUrl: `challenge://${track}/day-${day}`, linkedinUrl: `challenge://${track}/day-${day}` },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+      return res.json({ ok:true, message:"Challenge submitted — streak updated 🔥" });
+    } catch (err) {
+      console.warn("DB submitChallenge error, using memory fallback:", err.message);
+    }
+  }
+
+  const existing = mockSubmissions.find(s => s.day === day && String(s.userId) === String(req.user._id));
+  if (existing) {
+    existing.githubUrl = `challenge://${track}/day-${day}`;
+    existing.linkedinUrl = `challenge://${track}/day-${day}`;
+  } else {
+    mockSubmissions.push({ userId: req.user._id, day, githubUrl: `challenge://${track}/day-${day}`, linkedinUrl: `challenge://${track}/day-${day}` });
+  }
   res.json({ ok:true, message:"Challenge submitted — streak updated 🔥" });
 }

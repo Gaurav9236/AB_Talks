@@ -2,13 +2,19 @@
 import jwt from "jsonwebtoken";
 
 export function generateToken(res, userId) {
-  const token = jwt.sign({ id: userId }, process.env.JWT_SECRET, {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error("JWT_SECRET is not configured.");
+  }
+  const token = jwt.sign({ id: userId }, secret, {
     expiresIn: "30d",
   });
+  const isProd = process.env.NODE_ENV === "production";
   res.cookie("token", token, {
     httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    // cross-origin (Render backend + Vercel/Render frontend) requires sameSite none + secure
+    sameSite: isProd ? "none" : "lax",
+    secure: isProd,
     maxAge: 30 * 24 * 60 * 60 * 1000,
   });
   return token;

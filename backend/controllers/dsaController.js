@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { DSA_QUESTIONS, getDSAForDay } from "../utils/dsa.js";
 import { getEnriched, mockJudge } from "../utils/dsaSolver.js";
 import DsaProgress from "../models/DsaProgress.js";
@@ -35,10 +36,18 @@ export async function listDSA(req, res) {
   let start = 12;
   let isGuest = !req.user;
   if (!isGuest && !req.user?.isMock) {
-    const progress = await DsaProgress.find({ user: req.user._id });
-    doneSet = new Set(progress.filter(p=>p.completed).map(p => p.questionDay));
-    codeMap = new Map(progress.map(p=>[p.questionDay,{code:p.code,language:p.language}]));
-    start = currentDayFor(req.user.startedAt);
+    if (mongoose.connection.readyState === 1 && !req.user.isInMemory) {
+      try {
+        const progress = await DsaProgress.find({ user: req.user._id });
+        doneSet = new Set(progress.filter(p=>p.completed).map(p => p.questionDay));
+        codeMap = new Map(progress.map(p=>[p.questionDay,{code:p.code,language:p.language}]));
+      } catch {}
+    } else {
+      const userDsa = mockDsaProgress.filter(p => String(p.userId) === String(req.user._id));
+      doneSet = new Set(userDsa.filter(p=>p.completed).map(p => p.questionDay));
+      codeMap = new Map(userDsa.map(p=>[p.questionDay,{code:p.code,language:p.language}]));
+    }
+    start = currentDayFor(req.user.startedAt || Date.now());
   }
   const list = DSA_QUESTIONS.map(q=>{
     const e=getEnriched(q.day);

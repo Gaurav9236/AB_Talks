@@ -1,6 +1,9 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route } from "react-router-dom";
 import MainLayout from "./layouts/MainLayout";
+import ProtectedRoute from "./components/ProtectedRoute";
 import Home from "./pages/Home";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
 import DayPage from "./pages/DayPage";
 import Community from "./pages/Community";
@@ -12,30 +15,29 @@ import Resume from "./pages/Resume";
 import Performance from "./pages/Performance";
 import Planner from "./pages/Planner";
 
-// FREE MODE: no ProtectedRoute needed — all pages public
 const wrap = (el) => <MainLayout>{el}</MainLayout>;
+const authWrap = (el) => <MainLayout><ProtectedRoute>{el}</ProtectedRoute></MainLayout>;
 
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Home />} />
-      {/* kept for backward compat but not needed */}
-      <Route path="/login" element={<Navigate to="/dashboard" replace />} />
-      <Route path="/register" element={<Navigate to="/dashboard" replace />} />
-      <Route path="/dashboard" element={wrap(<Dashboard />)} />
-      <Route path="/day/:day" element={wrap(<DayPage />)} />
+      <Route path="/login" element={wrap(<Login />)} />
+      <Route path="/register" element={wrap(<Register />)} />
+      <Route path="/dashboard" element={authWrap(<Dashboard />)} />
+      <Route path="/day/:day" element={authWrap(<DayPage />)} />
       <Route path="/challenge" element={wrap(<Challenge />)} />
       <Route path="/challenge/:day" element={wrap(<Challenge />)} />
-      <Route path="/dsa" element={<Navigate to="/challenge" replace />} />
-      <Route path="/dsa/:day" element={<Navigate to="/challenge" replace />} />
-      <Route path="/planner" element={wrap(<Planner />)} />
-      <Route path="/leaderboard" element={wrap(<Leaderboard />)} />
-      <Route path="/community" element={wrap(<Community />)} />
-      <Route path="/resume" element={wrap(<Resume />)} />
-      <Route path="/performance" element={wrap(<Performance />)} />
-      <Route path="/profile" element={wrap(<Profile />)} />
-      <Route path="/profile/edit" element={wrap(<ProfileEdit />)} />
-      <Route path="/u/:handle" element={wrap(<Profile />)} />
+      <Route path="/dsa" element={wrap(<Challenge />)} />
+      <Route path="/dsa/:day" element={wrap(<Challenge />)} />
+      <Route path="/planner" element={authWrap(<Planner />)} />
+      <Route path="/leaderboard" element={authWrap(<Leaderboard />)} />
+      <Route path="/community" element={authWrap(<Community />)} />
+      <Route path="/resume" element={authWrap(<Resume />)} />
+      <Route path="/performance" element={authWrap(<Performance />)} />
+      <Route path="/profile" element={authWrap(<Profile />)} />
+      <Route path="/profile/edit" element={authWrap(<ProfileEdit />)} />
+      <Route path="/u/:handle" element={authWrap(<Profile />)} />
     </Routes>
   );
 }

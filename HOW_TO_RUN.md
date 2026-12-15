@@ -12,7 +12,7 @@
 ## Option A — Ek command se dono chalao (sabse aasan) ✅
 
 ```bash
-cd mern
+# Repo root folder me aao (e.g. cd CodeSphere ya cd AB-Talks)
 
 # 1) .env files banao
 cp backend/.env.example backend/.env
@@ -36,7 +36,7 @@ npm run dev
 
 ### Terminal 1 — Backend
 ```bash
-cd mern/backend
+cd backend
 cp .env.example .env        # phir .env edit karo
 npm install
 npm run dev                 # http://localhost:5000
@@ -44,7 +44,7 @@ npm run dev                 # http://localhost:5000
 
 ### Terminal 2 — Frontend
 ```bash
-cd mern/frontend
+cd frontend
 cp .env.example .env
 npm install
 npm run dev                 # http://localhost:5173
@@ -54,17 +54,20 @@ npm run dev                 # http://localhost:5173
 
 ## .env kaise bharein
 
-### `mern/backend/.env`
+### `backend/.env`
 ```
 PORT=5000
+NODE_ENV=development
 MONGO_URI=mongodb://127.0.0.1:27017/abtalks      # local Mongo
 # ya Atlas ka string:
-# MONGO_URI=mongodb+srv://user:pass@cluster0.xxxx.mongodb.net/abtalks
+# MONGO_URI=mongodb+srv://user:pass@cluster0.xxxx.mongodb.net/abtalks?retryWrites=true&w=majority
 JWT_SECRET=koi-bhi-lamba-random-secret-yahan-daalo
 CLIENT_URL=http://localhost:5173
+GROQ_API_KEY=gsk_...
+USE_MOCK_DB=false
 ```
 
-### `mern/frontend/.env`
+### `frontend/.env`
 ```
 VITE_API_URL=http://localhost:5000/api
 ```
