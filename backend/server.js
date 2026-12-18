@@ -10,37 +10,30 @@ dotenv.config();
 
 import app from "./app.js";
 import { connectDB } from "./config/db.js";
-
-const PORT = process.env.PORT || 5000;
-const useMockDb = process.env.USE_MOCK_DB === "true";
-
-function validateEnv() {
-  const missing = [];
-  if (!process.env.JWT_SECRET || !process.env.JWT_SECRET.trim()) {
-    missing.push("JWT_SECRET");
-  }
-  if (!useMockDb && (!process.env.MONGO_URI || !process.env.MONGO_URI.trim())) {
-    missing.push("MONGO_URI");
-  }
-  if (missing.length > 0) {
-    console.error(`❌ Missing required environment variable(s) in backend/.env: ${missing.join(", ")}`);
-    console.error("   → Copy backend/.env.example to backend/.env and fill in the required values.");
-    process.exit(1);
-  }
-}
+import { validateEnv } from "./config/env.js";
 
 async function start() {
-  validateEnv();
+  const env = validateEnv(process.env);
 
   try {
-    await connectDB();
+    await connectDB(env.MONGO_URI);
   } catch {
-    console.error("❌ Exiting because MongoDB is unavailable. Set USE_MOCK_DB=true only if you intentionally want in-memory fallback.");
+    console.error("❌ Exiting because MongoDB is unavailable.");
     process.exit(1);
   }
 
-  app.listen(PORT, () => {
-    console.log(`API running on http://localhost:${PORT} (env: ${process.env.NODE_ENV || "development"})`);
+  const server = app.listen(env.PORT, env.HOST, () => {
+    console.log(`API running on http://${env.HOST}:${env.PORT} (env: ${env.NODE_ENV})`);
+    console.log(`Health check: http://127.0.0.1:${env.PORT}/api/health`);
+  });
+
+  server.on("error", (err) => {
+    if (err.code === "EADDRINUSE") {
+      console.error(`❌ Port ${env.PORT} is already in use by another process. Update PORT in backend/.env.`);
+    } else {
+      console.error(`❌ Server error: ${err.message}`);
+    }
+    process.exit(1);
   });
 }
 

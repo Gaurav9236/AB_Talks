@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { api } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import Loader from "../components/Loader";
@@ -23,14 +23,14 @@ const BADGES = [
 ];
 
 export default function Dashboard() {
-  const { user, refresh } = useAuth();
-  const [searchParams] = useSearchParams();
-  const demo = searchParams.get("demo"); // ?demo=firstday or ?demo=empty for bot verification
+  const { refresh } = useAuth();
   const [me, setMe] = useState(null);
   const [today, setToday] = useState(null);
   const [streakInfo, setStreakInfo] = useState(null);
   const [leaderboard, setLeaderboard] = useState(null);
+  const [totalUsers, setTotalUsers] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [showDomainPick, setShowDomainPick] = useState(false);
   const [showReminder, setShowReminder] = useState(false);
 
@@ -38,55 +38,48 @@ export default function Dashboard() {
     let mounted = true;
     async function load() {
       try {
+        setLoadError("");
         const { user: u } = await api.me();
         if (!mounted) return;
-        let real = u;
-        if (demo === "firstday") {
-          real = { ...u, currentStreak: 0, longestStreak: 0, completed: 0, percent: 0, currentDay: 1, bio: "", college: "", emptyProfile: true };
-        } else if (demo === "empty") {
-          real = { ...u, bio: "", college: "", emptyProfile: true };
-        }
-        setMe(real);
-        if (real) {
+        setMe(u);
+        if (u) {
           const [dayRes, streakRes] = await Promise.all([
-            api.getDay(real.currentDay).catch(()=>({ day: { title:`Day ${real.currentDay}: Set up your project`, brief:"Create a fresh repo and get a hello-world deployed.", goal:"A live URL", steps:["Init repo","Add README","Deploy","Share"], estimateMins:40, difficulty:"Easy", status:"today" } })),
-            api.streak().catch(()=>null)
+            api.getDay(u.currentDay).catch(() => null),
+            api.streak().catch(() => null),
           ]);
           if (!mounted) return;
-          setToday(dayRes.day || dayRes);
+          if (dayRes) setToday(dayRes.day || dayRes);
           if (streakRes) setStreakInfo(streakRes);
-          const lb = await api.community({ sort:"completed" }).catch(()=>null);
-          if (lb?.people && mounted) setLeaderboard(lb.people.slice(0,5));
-          if (real.trackIds && real.trackIds.length > 1 && !localStorage.getItem("abtalks_domain_prompted") && !demo) {
+          const lb = await api.community({ sort: "completed" }).catch(() => null);
+          if (lb?.people && mounted) {
+            setTotalUsers(lb.people.length);
+            setLeaderboard(lb.people);
+          }
+          if (u.trackIds && u.trackIds.length > 1 && !localStorage.getItem("abtalks_domain_prompted")) {
             setShowDomainPick(true);
             localStorage.setItem("abtalks_domain_prompted", "1");
           }
         }
       } catch (e) {
-        // FREE MODE fallback: Day 1 start per user request
-        const mock = demo === "firstday"
-          ? { name:"Aarav • Demo", handle:"aarav.demo", college:"", bio:"", track:{id:"webdev", name:"Web Development", emoji:"🌐"}, trackIds:["webdev"], activeTrackId:"webdev", currentStreak:0, longestStreak:0, completed:0, percent:0, currentDay:1, emptyProfile:true, avatarUrl:"", ratingAvg:0, ratingCount:0 }
-          : demo === "empty"
-          ? { name:"Priya Demo", handle:"priya.demo", college:"", bio:"", track:{id:"webdev", name:"Web Development", emoji:"🌐"}, trackIds:["webdev"], activeTrackId:"webdev", currentStreak:0, longestStreak:0, completed:0, percent:0, currentDay:1, emptyProfile:true, avatarUrl:"" }
-          : { name:"Ananya Sharma", handle:"ananya.builds", college:"VIT Vellore", bio:"Building daily 🚀", track:{id:"webdev", name:"Web Development", emoji:"🌐"}, trackIds:["webdev","dsa"], activeTrackId:"webdev", currentStreak:0, longestStreak:0, completed:0, percent:0, currentDay:1, emptyProfile:false, avatarUrl:"", ratingAvg:4.6, ratingCount:23 };
-        setMe(mock);
-        setToday({ day: mock.currentDay, title:`Day ${mock.currentDay}: Set up your project`, brief:"Create a fresh repo and get a hello-world deployed so your foundation is solid.", goal:"A live URL that says hello and a clean README.", steps:["Initialise a repo","Add README with goal","Deploy hello-world","Share the link on LinkedIn"], estimateMins:40, difficulty:"Easy", status:"today" });
-        setStreakInfo({ missedCount: 0, missedDetails: [], currentStreak: mock.currentStreak, longestStreak: mock.longestStreak });
-        setLeaderboard([
-          { handle:"rohit.builds", name:"Rohit Kumar", currentStreak:24, rank:1, track:{color:"#f59e0b"} },
-          { handle:"meera.ml", name:"Meera Patel", currentStreak:21, rank:2, track:{color:"#84cc16"} },
-          { handle:"ananya.builds", name:"You", currentStreak:9, rank:214, track:{color:"#f59e0b"} },
-        ]);
+        if (!mounted) return;
+        setLoadError(e.response?.data?.error || "Failed to load dashboard.");
       } finally {
         if (mounted) setLoading(false);
       }
     }
     load();
     const onFocus = () => load();
+    const onVisibility = () => {
+      if (!document.hidden) load();
+    };
     window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
-    return () => { mounted = false; window.removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onFocus); };
-  }, [demo]);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      mounted = false;
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
 
   async function switchDomain(trackId) {
     try {
@@ -105,13 +98,14 @@ export default function Dashboard() {
   }
 
   if (loading) return <Loader />;
-  if (!me) return <div style={{ padding: 20 }}>Please log in</div>;
+  if (loadError || !me) return <div style={{ padding: 20, color: "#fca5a5" }}>{loadError || "Please log in"}</div>;
   const initials = me.name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   const missed = streakInfo?.missedDetails || [];
   const isEmptyProfile = !me.bio || !me.college || me.emptyProfile;
-  // standing calc — mocked Top percentile
-  const rank = leaderboard?.find(p=>p.handle===me.handle)?.rank || 214;
-  const percentile = Math.max(5, Math.min(95, 100 - Math.round(rank/48)));
+  const myEntry = leaderboard?.find((p) => p.handle === me.handle);
+  const rank = myEntry?.rank ?? null;
+  const strictlyBelow = rank && totalUsers > 1 ? totalUsers - rank : 0;
+  const percentile = rank && totalUsers > 1 ? Math.round((strictlyBelow / totalUsers) * 100) : null;
   const badgesUnlocked = {
     first: me.completed >= 1,
     week: me.longestStreak >= 7,
@@ -279,15 +273,17 @@ export default function Dashboard() {
       <div className="card" style={{ marginTop: 16, padding: 16, background: "rgba(255,255,255,0.035)" }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
           <h3 style={{ fontWeight: 700, fontSize: 14, display:"flex", gap:6, alignItems:"center" }}>🏆 Your Standing</h3>
-          <span style={{ fontSize: 11, color:"#a1a1aa", background:"rgba(255,255,255,0.06)", padding:"4px 8px", borderRadius:999 }}>Rank #{rank} • Top {percentile}%</span>
+          <span style={{ fontSize: 11, color:"#a1a1aa", background:"rgba(255,255,255,0.06)", padding:"4px 8px", borderRadius:999 }}>
+            {rank && percentile !== null ? `Rank #${rank} • Top ${100 - percentile}%` : rank ? `Rank #${rank}` : "Unranked"}
+          </span>
         </div>
         <div style={{ marginTop: 12, display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:8, textAlign:"center" }}>
           <div style={{ background:"rgba(255,176,32,0.1)", borderRadius:12, padding:10, border:"1px solid rgba(255,176,32,0.2)" }}>
-            <div style={{ fontSize:18, fontWeight:800, color:"#ffcf4a" }}>#{rank}</div>
+            <div style={{ fontSize:18, fontWeight:800, color:"#ffcf4a" }}>{rank ? `#${rank}` : "—"}</div>
             <div style={{ fontSize:10, color:"#a1a1aa" }}>RANK</div>
           </div>
           <div style={{ background:"rgba(255,255,255,0.05)", borderRadius:12, padding:10 }}>
-            <div style={{ fontSize:18, fontWeight:800 }}>{percentile}%</div>
+            <div style={{ fontSize:18, fontWeight:800 }}>{percentile !== null ? `${percentile}%` : "—"}</div>
             <div style={{ fontSize:10, color:"#a1a1aa" }}>PERCENTILE</div>
           </div>
           <div style={{ background:"rgba(255,255,255,0.05)", borderRadius:12, padding:10 }}>

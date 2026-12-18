@@ -74,7 +74,7 @@ export function calculateATS(text, trackId = "webdev") {
   else if (wordCount >= 300 && wordCount <= 700) strengths.push("Ideal length — recruiter-friendly");
 
   // bullet detection fixed
-  const bulletLines = (text.match(/^[ \t]*[•\-\*\u2022]\s/mg) || []).length + (text.match(/\n[ \t]*[-*]\s/g) || []).length;
+  const bulletLines = (text.match(/^[ \t]*[•\-*\u2022]\s/mg) || []).length + (text.match(/\n[ \t]*[-*]\s/g) || []).length;
   const bulletCount = bulletLines || (text.match(/•/g)||[]).length;
   if (bulletCount >= 6) { strengths.push("Great bullet formatting"); }
   else if (bulletCount >= 3) { /* ok */ }

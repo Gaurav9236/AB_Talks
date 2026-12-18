@@ -5,18 +5,10 @@ function redactMongoUri(uri) {
   return uri.replace(/\/\/([^:@]+):([^@]+)@/, "//$1:***@");
 }
 
-export async function connectDB() {
-  const useMockDb = process.env.USE_MOCK_DB === "true";
-  const uri = (process.env.MONGO_URI || "").trim();
-
-  if (useMockDb) {
-    console.warn("⚠️ USE_MOCK_DB=true — running with in-memory storage (data will reset on restart).");
-    return null;
-  }
-
+export async function connectDB(uri = (process.env.MONGO_URI || "").trim()) {
   if (!uri) {
     throw new Error(
-      "MONGO_URI is missing in backend/.env. Set a local MongoDB URI (mongodb://127.0.0.1:27017/abtalks) or MongoDB Atlas URI, or set USE_MOCK_DB=true for in-memory testing."
+      "MONGO_URI is missing in backend/.env. Set a local MongoDB URI (mongodb://127.0.0.1:27017/abtalks) or MongoDB Atlas URI."
     );
   }
 

@@ -27,7 +27,7 @@ npm run install:all
 npm run dev
 ```
 
-- Backend chalega:  **http://localhost:5000**
+- Backend chalega:  **http://127.0.0.1:5055**
 - Frontend khulega: **http://localhost:5173**  ← ye browser me kholo
 
 ---
@@ -39,7 +39,7 @@ npm run dev
 cd backend
 cp .env.example .env        # phir .env edit karo
 npm install
-npm run dev                 # http://localhost:5000
+npm run dev                 # http://127.0.0.1:5055
 ```
 
 ### Terminal 2 — Frontend
@@ -56,7 +56,7 @@ npm run dev                 # http://localhost:5173
 
 ### `backend/.env`
 ```
-PORT=5000
+PORT=5055
 NODE_ENV=development
 MONGO_URI=mongodb://127.0.0.1:27017/abtalks      # local Mongo
 # ya Atlas ka string:
@@ -69,7 +69,7 @@ USE_MOCK_DB=false
 
 ### `frontend/.env`
 ```
-VITE_API_URL=http://localhost:5000/api
+VITE_API_URL=/api
 ```
 
 ---
@@ -81,7 +81,7 @@ VITE_API_URL=http://localhost:5000/api
 
 Mobile pe dekhne ke liye: apne PC ka local IP nikaalo (`ipconfig`/`ifconfig`),
 phone ko same WiFi pe rakho, aur `http://<PC-IP>:5173` kholo.
-(Uske liye `frontend/.env` me `VITE_API_URL=http://<PC-IP>:5000/api` karna hoga.)
+(Dev me frontend `/api` proxy use karta hai jo Vite ke through backend `http://127.0.0.1:5055` par jaata hai.)
 
 ---
 

@@ -34,13 +34,13 @@ export default function Home() {
         </h1>
         <p className="muted" style={{ marginTop: 14, lineHeight: 1.6 }}>
           Made for Indian college students. Ship a little something every night, keep a
-          public streak, and turn 60 days of proof into a portfolio recruiters notice. No login needed — just start.
+          public streak, and turn 60 days of proof into a portfolio recruiters notice.
         </p>
         <div className="grid" style={{ marginTop: 22 }}>
-          <Link to="/dashboard"><button className="btn btn-primary">Start the 60-day challenge — Free</button></Link>
+          <Link to="/register"><button className="btn btn-primary">Start the 60-day challenge — Free</button></Link>
           <Link to="/challenge"><button className="btn btn-ghost">Browse challenges →</button></Link>
         </div>
-        <p className="muted" style={{ marginTop: 10, fontSize: 12, textAlign: "center" }}>Free forever • No login required • Mocked data — feels real</p>
+        <p className="muted" style={{ marginTop: 10, fontSize: 12, textAlign: "center" }}>Free forever • Real streaks &amp; GitHub proof tracking</p>
       </section>
 
       <section style={{ marginTop: 28, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -87,8 +87,8 @@ export default function Home() {
       <section style={{ marginTop: 32, textAlign: "center" }}>
         <h2 className="h2">Your future self starts tonight.</h2>
         <p className="muted" style={{ marginTop: 8, fontSize: 14 }}>Join 2,400+ builders who code after college, every night.</p>
-        <Link to="/dashboard"><button className="btn btn-primary" style={{ marginTop: 16 }}>Open dashboard — Day 12 ready</button></Link>
-        <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>Mocked data — no account needed (per PS)</p>
+        <Link to="/register"><button className="btn btn-primary" style={{ marginTop: 16 }}>Create your free account</button></Link>
+        <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>60 days of consistent coding, tracked daily.</p>
       </section>
       <Footer />
     </div>
